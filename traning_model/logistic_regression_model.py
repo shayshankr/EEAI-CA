@@ -92,54 +92,28 @@ class LogisticRegressionChained(ModelInterface):
         Returns:
             final_accuracy: The chained accuracy considering all stages.
         """
+        n = len(y2_test)
+        scores = np.zeros(n)
 
-        def calculate_chained_accuracy(y2_true, y2_pred, y3_true, y3_pred, y4_true, y4_pred):
-            """
-            Calculates the chained accuracy by taking into account the sequential nature of the predictions across stages (y2, y3, y4).
+        # Positional indices (0..n-1) where each stage was correct
+        y2_correct_idx = np.where(np.asarray(correct_mask))[0]
+        y3_correct_subidx = np.where(np.asarray(correct_mask2))[0]
+        y3_correct_global_idx = y2_correct_idx[y3_correct_subidx]
 
-            Args:
-                y2_true: True labels for stage 2.
-                y2_pred: Predicted labels for stage 2.
-                y3_true: True labels for stage 3.
-                y3_pred: Predicted labels for stage 3.
-                y4_true: True labels for stage 4.
-                y4_pred: Predicted labels for stage 4.
+        # Score each sample: 0.33 if y2 correct, 0.67 if y2+y3 correct, 1.0 if all three correct
+        scores[y2_correct_idx] = 0.33
+        scores[y3_correct_global_idx] = 0.67
+        y4_correct_flags = y4_pred == y4_test_correct.values
+        scores[y3_correct_global_idx[y4_correct_flags]] = 1.0
 
-            Returns:
-                float: The average accuracy across the three stages.
-            """
-            accuracies = []
-            print("\nClassification report for combined predictions (Type2 + Type3 + Type4):")
-            
-            # Generate and print classification report for all predictions
-            self.generate_classification_report(y2_true + y3_true + y4_true, y2_pred + y3_pred + y4_pred)
-            print("Note: This accuracy is not the same as chained accuracy.\n")
+        # Print classification report across all available predictions
+        print("\nClassification report for combined predictions (Type2 + Type3 + Type4):")
+        y_true_combined = np.concatenate([y2_test.values, y3_test_correct.values, y4_test_correct.values])
+        y_pred_combined = np.concatenate([y2_pred, y3_pred, y4_pred])
+        self.generate_classification_report(y_true_combined, y_pred_combined)
+        print("Note: This accuracy is not the same as chained accuracy.\n")
 
-            # Calculate accuracy for each instance in the test data based on correct predictions at each stage
-            for i in range(len(y2_true)):
-                if y2_true[i] == y2_pred[i]:
-                    if y3_true[i] == y3_pred[i]:
-                        if y4_true[i] == y4_pred[i]:
-                            accuracies.append(1.0)  # All stages correct
-                        else:
-                            accuracies.append(0.67)  # Only stages 2 and 3 correct
-                    else:
-                        accuracies.append(0.33)  # Only stage 2 correct
-                else:
-                    accuracies.append(0.0)  # No stage correct
-
-            # Return the mean accuracy across all instances
-            return np.mean(accuracies)
-
-        # Calculate and return final chained accuracy
-        final_accuracy = calculate_chained_accuracy(
-            y2_test[correct_mask][correct_mask2].values,
-            y2_pred[correct_mask][correct_mask2],
-            y3_test_correct[correct_mask2].values,
-            y3_pred[correct_mask2],
-            y4_test_correct.values,
-            y4_pred)
-        return final_accuracy
+        return float(np.mean(scores))
 
 
     def generate_classification_report(self, y_true, y_pred):
